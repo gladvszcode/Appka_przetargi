@@ -24,31 +24,38 @@ def pobierz_wyniki_z_api(ile_godzin_wstecz=24, rozmiar_strony=5):
 
 
 def parsuj_dane_przetargu(ogloszenie):
-    """
-    NOWA FUNKCJA: Wyciąga z surowego JSON-a tylko potrzebne biznesowo pola.
-    """
-    # 1. Dane podstawowe
-    tytul = ogloszenie.get("orderObject", "Brak tytułu")
-    zamawiajacy = ogloszenie.get("organizationName", "Brak nazwy zamawiającego")
-    data_publikacji = ogloszenie.get("publicationDate", "")[:10]  # Bierzemy tylko RRRR-MM-DD
+    tytul = ogloszenie.get("orderObject") or "Brak tytułu"
+    zamawiajacy = ogloszenie.get("organizationName") or "Brak nazwy zamawiającego"
+    data_publikacji = (ogloszenie.get("publicationDate") or "")[:10]
     
-    # 2. Wykonawcy (lista może być pusta lub zawierać 1+ firm)
-    wykonawcy_raw = ogloszenie.get("contractors", [])
-    wykonawcy_lista = []
+    wykonawcy_raw = ogloszenie.get("contractors") or []
+    wykonawcy_unikalni = []
 
     if wykonawcy_raw:
         for firma in wykonawcy_raw:
-            nazwa_firmy = firma.get("contractorName", "Brak nazwy")
-            nip_firmy = firma.get("contractorNationalId", "Brak NIP")
-            wykonawcy_lista.append(f"{nazwa_firmy} (NIP: {nip_firmy})")
-    else:
-        wykonawcy_lista.append("Brak danych wykonawcy / przetarg unieważniony")
+            nazwa = firma.get("contractorName")
+            nip = firma.get("contractorNationalId")
+            
+            # FILTR: Ignorujemy wpisy, gdzie nie ma ANI nazwy, ANI NIP-u
+            if not nazwa and not nip:
+                continue
+
+            nazwa_tekst = nazwa or "Brak nazwy"
+            nip_tekst = nip or "Brak NIP/REGON"
+
+            wpis = f"{nazwa_tekst} (NIP/REGON: {nip_tekst})"
+            
+            if wpis not in wykonawcy_unikalni:
+                wykonawcy_unikalni.append(wpis)
+    
+    # Jeśli po filtracji mamy firmy -> dajemy ich listę. Jeśli nie -> Przetarg unieważniony.
+    tekst_wykonawcow = ", ".join(wykonawcy_unikalni) if wykonawcy_unikalni else "Przetarg unieważniony / brak rozstrzygnięcia"
 
     return {
         "tytul": tytul,
         "zamawiajacy": zamawiajacy,
         "data_publikacji": data_publikacji,
-        "wykonawcy": ", ".join(wykonawcy_lista)
+        "wykonawcy": tekst_wykonawcow
     }
 
 
